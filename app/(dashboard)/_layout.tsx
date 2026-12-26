@@ -26,6 +26,12 @@ export default function DashboardLayout() {
           <Tabs.Screen name="record-damage" options={{ tabBarButton: () => null }} />
           <Tabs.Screen name="distribute" options={{ tabBarButton: () => null }} />
           <Tabs.Screen name="crop-monitoring" options={{ tabBarButton: () => null }} />
+          <Tabs.Screen name="farms" options={{ tabBarButton: () => null }} />
+          <Tabs.Screen name="trash" options={{ tabBarButton: () => null }} />
+          <Tabs.Screen name="tasks" options={{ tabBarButton: () => null }} />
+          <Tabs.Screen name="technician-reports" options={{ tabBarButton: () => null }} />
+          <Tabs.Screen name="calendar" options={{ tabBarButton: () => null }} />
+          <Tabs.Screen name="points" options={{ tabBarButton: () => null }} />
 
           {/* ── PUSH-ONLY SCREENS ── */}
           <Tabs.Screen name="farmer-profile" options={{ tabBarButton: () => null }} />
