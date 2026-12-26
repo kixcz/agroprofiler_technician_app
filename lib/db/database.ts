@@ -260,6 +260,10 @@ export interface FieldEvidenceRecord {
   barangay_verified: boolean;
   device_model: string;
   os_version: string;
+  temperature_c?: number | null;
+  humidity_pct?: number | null;
+  weather_condition?: string | null;
+  environment_source?: 'auto' | 'manual' | null;
   sync_status: SyncRecordStatus;
   server_receipt_at: string | null;
   verification_status: 'pending_review' | 'verified' | 'rejected';
@@ -683,6 +687,10 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase | null> {
           barangay_verified INTEGER DEFAULT 0,
           device_model TEXT DEFAULT '',
           os_version TEXT DEFAULT '',
+          temperature_c REAL,
+          humidity_pct REAL,
+          weather_condition TEXT,
+          environment_source TEXT,
           sync_status TEXT DEFAULT 'pending_sync',
           server_receipt_at TEXT,
           verification_status TEXT DEFAULT 'pending_review',
@@ -734,6 +742,21 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase | null> {
           PRIMARY KEY (category, item_key)
         );
       `);
+
+      // Safe idempotent column migrations for existing SQLite databases
+      const envMigrations = [
+        'ALTER TABLE field_evidence ADD COLUMN temperature_c REAL',
+        'ALTER TABLE field_evidence ADD COLUMN humidity_pct REAL',
+        'ALTER TABLE field_evidence ADD COLUMN weather_condition TEXT',
+        'ALTER TABLE field_evidence ADD COLUMN environment_source TEXT',
+      ];
+      for (const sql of envMigrations) {
+        try {
+          await db.execAsync(sql);
+        } catch {
+          // Column already exists
+        }
+      }
 
       dbInstance = db;
       await seedInitialDataIfEmpty(db);
@@ -2451,8 +2474,9 @@ export async function insertFieldEvidenceRecord(record: FieldEvidenceRecord): Pr
       file_hash_sha256, file_size, mime_type, latitude, longitude, accuracy, altitude,
       gps_timestamp, capture_timestamp, is_mock_location, is_stale_location, gps_exception_reason,
       gps_exception_notes, detected_barangay, barangay_verified, device_model, os_version,
+      temperature_c, humidity_pct, weather_condition, environment_source,
       sync_status, server_receipt_at, verification_status, rejection_remarks
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       record.evidence_id,
       record.transaction_id,
@@ -2484,6 +2508,10 @@ export async function insertFieldEvidenceRecord(record: FieldEvidenceRecord): Pr
       record.barangay_verified ? 1 : 0,
       record.device_model,
       record.os_version,
+      record.temperature_c ?? null,
+      record.humidity_pct ?? null,
+      record.weather_condition ?? null,
+      record.environment_source ?? null,
       record.sync_status,
       record.server_receipt_at,
       record.verification_status,
@@ -2546,6 +2574,10 @@ function mapRowToEvidence(r: any): FieldEvidenceRecord {
     barangay_verified: Boolean(r.barangay_verified),
     device_model: r.device_model,
     os_version: r.os_version,
+    temperature_c: r.temperature_c ?? null,
+    humidity_pct: r.humidity_pct ?? null,
+    weather_condition: r.weather_condition ?? null,
+    environment_source: r.environment_source ?? null,
     sync_status: r.sync_status,
     server_receipt_at: r.server_receipt_at,
     verification_status: r.verification_status,

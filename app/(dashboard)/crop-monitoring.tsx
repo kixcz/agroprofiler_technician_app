@@ -1390,6 +1390,15 @@ export default function CropMonitoringScreen() {
               setDetectedBrgy(ev.detected_barangay);
               setBrgyVerified(ev.barangay_verified);
             }
+            if (ev.temperature_c !== null && ev.temperature_c !== undefined) {
+              setTemperature(String(ev.temperature_c));
+            }
+            if (ev.humidity_pct !== null && ev.humidity_pct !== undefined) {
+              setHumidity(String(ev.humidity_pct));
+            }
+            if (ev.weather_condition) {
+              setWeather(ev.weather_condition);
+            }
           }}
           activityType="crop_monitoring"
           activityLabel={`Crop Monitoring: ${commodity || 'Crop'} (${growthStage})`}

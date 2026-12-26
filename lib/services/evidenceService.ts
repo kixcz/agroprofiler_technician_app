@@ -353,6 +353,72 @@ export async function acquireVerifiedLocation(
   }
 }
 
+export interface EnvironmentalTelemetry {
+  temperatureC: number | null;
+  humidityPct: number | null;
+  weatherCondition: string | null;
+  source: 'auto' | 'manual';
+}
+
+export const WEATHER_CONDITIONS = [
+  'Sunny',
+  'Partly Cloudy',
+  'Cloudy',
+  'Light Rain',
+  'Heavy Rain',
+  'Windy',
+  'Stormy',
+] as const;
+
+function mapWmoCodeToWeather(code: number): string {
+  if (code === 0) return 'Sunny';
+  if (code >= 1 && code <= 2) return 'Partly Cloudy';
+  if (code === 3 || (code >= 45 && code <= 48)) return 'Cloudy';
+  if ((code >= 51 && code <= 63) || (code >= 80 && code <= 81)) return 'Light Rain';
+  if ((code >= 65 && code <= 67) || code === 82) return 'Heavy Rain';
+  if (code >= 95) return 'Stormy';
+  return 'Partly Cloudy';
+}
+
+/**
+ * Fetch live weather, temperature (°C), and relative humidity (%) for GPS coordinates
+ * using Open-Meteo (no API key required). Gracefully returns null when offline or timed out.
+ */
+export async function fetchEnvironmentFromCoords(
+  latitude: number,
+  longitude: number,
+  timeoutMs: number = 4500
+): Promise<EnvironmentalTelemetry | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(latitude)}` +
+      `&longitude=${encodeURIComponent(longitude)}` +
+      `&current=temperature_2m,relative_humidity_2m,weather_code`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const cur = json?.current;
+    if (!cur) return null;
+    return {
+      temperatureC:
+        typeof cur.temperature_2m === 'number' ? Number(cur.temperature_2m.toFixed(1)) : null,
+      humidityPct:
+        typeof cur.relative_humidity_2m === 'number'
+          ? Math.round(cur.relative_humidity_2m)
+          : null,
+      weatherCondition:
+        typeof cur.weather_code === 'number' ? mapWmoCodeToWeather(cur.weather_code) : null,
+      source: 'auto',
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Compute cryptographic SHA-256 hash of a captured image file and persist it in documentDirectory
  */
@@ -371,6 +437,7 @@ export async function persistAndHashEvidencePhoto(params: {
   locationResult: VerifiedLocationResult;
   gpsExceptionReason?: GpsExceptionReasonCode | null;
   gpsExceptionNotes?: string | null;
+  environment?: EnvironmentalTelemetry | null;
 }): Promise<FieldEvidenceRecord> {
   const tech = getCurrentTechnician();
   const captureTimestamp = new Date().toISOString();
@@ -455,6 +522,10 @@ export async function persistAndHashEvidencePhoto(params: {
     barangay_verified: params.locationResult.barangaySpatiallyVerified,
     device_model: deviceModel,
     os_version: osVersion,
+    temperature_c: params.environment?.temperatureC ?? null,
+    humidity_pct: params.environment?.humidityPct ?? null,
+    weather_condition: params.environment?.weatherCondition ?? null,
+    environment_source: params.environment?.source ?? null,
     sync_status: 'pending_sync',
     server_receipt_at: null,
     verification_status: 'pending_review',

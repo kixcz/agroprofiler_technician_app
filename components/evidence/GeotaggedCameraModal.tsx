@@ -24,23 +24,30 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  Cloud,
   Compass,
+  Droplets,
+  Edit3,
   FileCheck2,
   MapPin,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Thermometer,
   X,
 } from 'lucide-react-native';
 
 import {
   acquireVerifiedLocation,
   DEFAULT_GPS_CONFIG,
+  EnvironmentalTelemetry,
+  fetchEnvironmentFromCoords,
   GPS_EXCEPTION_REASONS,
   GpsExceptionReasonCode,
   persistAndHashEvidencePhoto,
   VerifiedLocationResult,
+  WEATHER_CONDITIONS,
 } from '@/lib/services/evidenceService';
 import { FieldEvidenceRecord } from '@/lib/db/database';
 import { getCurrentTechnician } from '@/lib/auth/useAuth';
@@ -95,6 +102,14 @@ export function GeotaggedCameraModal({
   const [exceptionNotes, setExceptionNotes] = useState('');
   const [exceptionApproved, setExceptionApproved] = useState(false);
 
+  // Environmental telemetry state (auto via GPS weather or manual offline entry)
+  const [envTelemetry, setEnvTelemetry] = useState<EnvironmentalTelemetry | null>(null);
+  const [isFetchingEnv, setIsFetchingEnv] = useState(false);
+  const [showEnvModal, setShowEnvModal] = useState(false);
+  const [manualTemp, setManualTemp] = useState('');
+  const [manualHumidity, setManualHumidity] = useState('');
+  const [manualWeather, setManualWeather] = useState<string>('Sunny');
+
   const technician = getCurrentTechnician();
 
   const refreshLocation = async () => {
@@ -102,9 +117,45 @@ export function GeotaggedCameraModal({
     try {
       const res = await acquireVerifiedLocation(DEFAULT_GPS_CONFIG, expectedBarangay);
       setLocationResult(res);
+      if (res.latitude !== null && res.longitude !== null) {
+        setIsFetchingEnv(true);
+        fetchEnvironmentFromCoords(res.latitude, res.longitude)
+          .then((env) => {
+            if (env) {
+              setEnvTelemetry((prev) => (prev?.source === 'manual' ? prev : env));
+              setManualTemp((prev) => prev || (env.temperatureC !== null ? String(env.temperatureC) : ''));
+              setManualHumidity((prev) => prev || (env.humidityPct !== null ? String(env.humidityPct) : ''));
+              if (env.weatherCondition) {
+                setManualWeather((prev) => prev || env.weatherCondition!);
+              }
+            }
+          })
+          .finally(() => setIsFetchingEnv(false));
+      }
     } finally {
       setIsAcquiringGps(false);
     }
+  };
+
+  const openManualEnvModal = () => {
+    if (envTelemetry) {
+      setManualTemp(envTelemetry.temperatureC !== null ? String(envTelemetry.temperatureC) : '');
+      setManualHumidity(envTelemetry.humidityPct !== null ? String(envTelemetry.humidityPct) : '');
+      setManualWeather(envTelemetry.weatherCondition || 'Sunny');
+    }
+    setShowEnvModal(true);
+  };
+
+  const saveManualEnv = () => {
+    const parsedTemp = manualTemp.trim() !== '' ? Number(manualTemp) : null;
+    const parsedHum = manualHumidity.trim() !== '' ? Number(manualHumidity) : null;
+    setEnvTelemetry({
+      temperatureC: parsedTemp !== null && !Number.isNaN(parsedTemp) ? parsedTemp : null,
+      humidityPct: parsedHum !== null && !Number.isNaN(parsedHum) ? parsedHum : null,
+      weatherCondition: manualWeather || null,
+      source: 'manual',
+    });
+    setShowEnvModal(false);
   };
 
   useEffect(() => {
@@ -194,6 +245,7 @@ export function GeotaggedCameraModal({
         locationResult: effectiveLoc,
         gpsExceptionReason: exceptionApproved ? selectedExceptionReason : null,
         gpsExceptionNotes: exceptionApproved ? exceptionNotes : null,
+        environment: envTelemetry,
       });
 
       onEvidenceCaptured(record);
@@ -292,6 +344,47 @@ export function GeotaggedCameraModal({
             </View>
           </View>
 
+          {/* Environmental Telemetry Strip (Auto via GPS or Manual Log) */}
+          <View style={styles.envStrip}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, flexWrap: 'wrap' }}>
+              <View style={styles.envChip}>
+                <Thermometer size={12} color="#FDBA74" />
+                <Text style={styles.envChipText}>
+                  {isFetchingEnv
+                    ? 'Fetching...'
+                    : envTelemetry?.temperatureC !== null && envTelemetry?.temperatureC !== undefined
+                    ? `${envTelemetry.temperatureC}°C`
+                    : '--°C'}
+                </Text>
+              </View>
+              <View style={styles.envChip}>
+                <Droplets size={12} color="#93C5FD" />
+                <Text style={styles.envChipText}>
+                  {envTelemetry?.humidityPct !== null && envTelemetry?.humidityPct !== undefined
+                    ? `${envTelemetry.humidityPct}%`
+                    : '--%'}
+                </Text>
+              </View>
+              <View style={styles.envChip}>
+                <Cloud size={12} color="#CBD5E1" />
+                <Text style={styles.envChipText}>
+                  {envTelemetry?.weatherCondition || 'Not logged'}
+                </Text>
+              </View>
+              {envTelemetry && (
+                <Text style={styles.envSourceTag}>
+                  {envTelemetry.source === 'auto' ? 'AUTO' : 'MANUAL'}
+                </Text>
+              )}
+            </View>
+            <TouchableOpacity onPress={openManualEnvModal} style={styles.envEditBtn}>
+              <Edit3 size={11} color="#86EFAC" />
+              <Text style={styles.envEditBtnText}>
+                {envTelemetry ? 'Edit' : 'Log Env'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           {/* Mock / Stale / Accuracy Warnings */}
           {locationResult?.isMocked && (
             <View style={styles.mockAlertBanner}>
@@ -383,6 +476,14 @@ export function GeotaggedCameraModal({
                       ? '[SPATIAL BOUNDARY VERIFIED]'
                       : '[DEVICE REPORTED]'}
                   </Text>
+                  {envTelemetry && (
+                    <Text style={styles.watermarkLine}>
+                      ENV:{' '}
+                      {envTelemetry.temperatureC !== null ? `${envTelemetry.temperatureC}°C` : '--°C'} •{' '}
+                      {envTelemetry.humidityPct !== null ? `${envTelemetry.humidityPct}% RH` : '--% RH'} •{' '}
+                      {envTelemetry.weatherCondition || 'N/A'} [{envTelemetry.source.toUpperCase()}]
+                    </Text>
+                  )}
                 </View>
               )}
             </View>
@@ -558,6 +659,93 @@ export function GeotaggedCameraModal({
                 >
                   <Text style={{ color: '#FFF', fontWeight: '700' }}>
                     Confirm Exception & Unlock Camera
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Manual / Override Environmental Telemetry Modal */}
+        <Modal visible={showEnvModal} transparent animationType="fade">
+          <View style={styles.modalBackdrop}>
+            <View style={styles.exceptionCard}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={styles.exceptionCardTitle}>
+                  Environmental Telemetry Log
+                </Text>
+                <TouchableOpacity onPress={() => setShowEnvModal(false)}>
+                  <X size={20} color="#64748B" />
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.exceptionCardDesc}>
+                Auto-populated from GPS weather when online. Log or override temperature, humidity, and sky conditions manually when working offline.
+              </Text>
+
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.inputLabel}>Temperature (°C)</Text>
+                  <TextInput
+                    value={manualTemp}
+                    onChangeText={setManualTemp}
+                    placeholder="e.g. 31.5"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="decimal-pad"
+                    style={[styles.exceptionInput, { minHeight: 42 }]}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.inputLabel}>Humidity (%)</Text>
+                  <TextInput
+                    value={manualHumidity}
+                    onChangeText={setManualHumidity}
+                    placeholder="e.g. 78"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="numeric"
+                    style={[styles.exceptionInput, { minHeight: 42 }]}
+                  />
+                </View>
+              </View>
+
+              <Text style={[styles.inputLabel, { marginTop: 12 }]}>Weather Condition</Text>
+              <View style={styles.weatherChipGrid}>
+                {WEATHER_CONDITIONS.map((cond) => {
+                  const active = manualWeather === cond;
+                  return (
+                    <TouchableOpacity
+                      key={cond}
+                      onPress={() => setManualWeather(cond)}
+                      style={[
+                        styles.weatherChipOption,
+                        active && styles.weatherChipOptionActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.weatherChipOptionText,
+                          active && styles.weatherChipOptionTextActive,
+                        ]}
+                      >
+                        {cond}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+                <TouchableOpacity
+                  onPress={() => setShowEnvModal(false)}
+                  style={styles.cancelExceptionBtn}
+                >
+                  <Text style={{ color: '#475569', fontWeight: '600' }}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={saveManualEnv}
+                  style={styles.saveExceptionBtn}
+                >
+                  <Text style={{ color: '#FFF', fontWeight: '700' }}>
+                    Save Telemetry
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -968,6 +1156,78 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#16A34A',
     alignItems: 'center',
+  },
+  envStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(148, 163, 184, 0.2)',
+    gap: 8,
+  },
+  envChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  envChipText: {
+    color: '#E2E8F0',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  envSourceTag: {
+    color: '#86EFAC',
+    fontSize: 9,
+    fontWeight: '700',
+    backgroundColor: 'rgba(34, 197, 94, 0.18)',
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  envEditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(34, 197, 94, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(134, 239, 172, 0.4)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  envEditBtnText: {
+    color: '#86EFAC',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  weatherChipGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  weatherChipOption: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+  },
+  weatherChipOptionActive: {
+    borderColor: '#16A34A',
+    backgroundColor: '#DCFCE7',
+  },
+  weatherChipOptionText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  weatherChipOptionTextActive: {
+    color: '#15803D',
   },
 });
 
