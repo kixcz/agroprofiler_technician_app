@@ -1,11 +1,30 @@
 import CustomTabBar from '@/components/ui/CustomTabBar';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import Sidebar from '@/components/ui/Sidebar';
+import { useAuth } from '@/lib/auth/useAuth';
 import { SidebarProvider } from '@/lib/SidebarContext';
-import { Tabs } from 'expo-router';
+import { CommonActions } from '@react-navigation/native';
+import { Tabs, useNavigation } from 'expo-router';
+import React, { useEffect } from 'react';
 import { View } from 'react-native';
 
 export default function DashboardLayout() {
+  const { isAuthenticated, isLoading } = useAuth();
+  const navigation = useNavigation();
+
+  // Immediately reset root Stack to app/index.tsx (Login) whenever user logs out
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      const rootNav = navigation.getParent() ?? navigation;
+      rootNav.dispatch(
+        CommonActions.reset({
+          index: 0,
+          routes: [{ name: 'index' }],
+        })
+      );
+    }
+  }, [isAuthenticated, isLoading, navigation]);
+
   return (
     <SidebarProvider>
       <View style={{ flex: 1 }}>

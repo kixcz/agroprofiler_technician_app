@@ -87,7 +87,7 @@ export default function HomeDashboard() {
       // Overlay live MySQL KPIs from /api/v1/admin/dashboard when online
       try {
         const res: any = await v1Admin.dashboard();
-        const kpis = res?.data?.kpis;
+        const kpis = res?.kpis || res?.data?.kpis;
         if (kpis) {
           setSummary((prev) => ({
             ...prev,

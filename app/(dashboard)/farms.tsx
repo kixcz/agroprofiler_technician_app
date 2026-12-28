@@ -46,7 +46,8 @@ export default function FarmsDirectoryScreen() {
     // Fetch live farms from /api/v1/admin/farms when online
     try {
       const res: any = await v1Admin.farms({ per_page: 50 });
-      const liveList = res?.data?.data || res?.data;
+      const payload = res?.data && !Array.isArray(res.data) ? res.data : res;
+      const liveList = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : null;
       if (Array.isArray(liveList)) {
         setFarms(
           liveList.map((f: any) => ({

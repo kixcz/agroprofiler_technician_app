@@ -44,6 +44,7 @@ import {
   LocalDistributionAllocation,
 } from '@/lib/db/database';
 import { parseAgroprofilerQrCode } from '@/lib/services/qrService';
+import { v1Admin } from '@/lib/api/v1';
 
 const AVATAR_PALETTE = [
   '#16A34A', '#2563EB', '#9333EA', '#F59E0B',
@@ -128,6 +129,78 @@ export default function FarmerProfileScreen() {
         })),
       ];
       setActivityItems(merged);
+    }
+
+    // Overlay live MySQL farmer profile & farms from /api/v1/admin/farmers/{id} or /lfid/{lfid}
+    if (targetKey) {
+      try {
+        const isNumericId = /^\d+$/.test(targetKey);
+        const res: any = isNumericId
+          ? await v1Admin.farmerById(targetKey)
+          : await v1Admin.farmerByLfid(targetKey);
+        const f = res?.farmer || res?.data?.farmer || res?.data || res;
+        if (f && f.id) {
+          const liveFarmer: LocalFarmer = {
+            id: String(f.id),
+            server_id: Number(f.id),
+            lfid: f.lfid || targetKey,
+            rsbsa_number: f.rsbsa_number || '',
+            first_name: f.first_name || '',
+            middle_name: f.middle_name || '',
+            last_name: f.last_name || '',
+            suffix: f.suffix || '',
+            sex: f.sex || '',
+            birthdate: f.birthdate || '',
+            civil_status: f.civil_status || '',
+            mobile_number: f.mobile_number || f.contact_number || '',
+            email: f.email || '',
+            barangay: f.barangay || 'Poblacion',
+            purok: f.purok || '',
+            address: f.address || `${f.purok || ''} ${f.barangay || ''}`.trim(),
+            farm_size: String(f.farm_size || '0'),
+            irrigation_type: f.irrigation_type || '',
+            land_tenure: f.land_tenure || '',
+            primary_commodity: f.primary_commodity || 'Rice',
+            is_4ps: Boolean(f.is_4ps),
+            is_ip: Boolean(f.is_ip),
+            is_pwd: Boolean(f.is_pwd),
+            registration_status: f.registration_status || 'verified',
+            qr_code: f.lfid || targetKey,
+            qr_signature: f.qr_signature || '',
+            sync_status: 'synced',
+            updated_at: f.updated_at || new Date().toISOString(),
+          };
+          setFarmer(liveFarmer);
+
+          if (Array.isArray(f.farms)) {
+            setFarms(
+              f.farms.map((fm: any): LocalFarm => ({
+                id: String(fm.id),
+                server_id: Number(fm.id),
+                fid: fm.fid || `FID-${fm.id}`,
+                farmer_id: String(f.id),
+                farmer_lfid: liveFarmer.lfid,
+                farmer_name: `${liveFarmer.first_name} ${liveFarmer.last_name}`.trim(),
+                name: fm.name || fm.farm_name || `Farm #${fm.id}`,
+                barangay: fm.barangay || liveFarmer.barangay,
+                total_area: Number(fm.total_area || 0),
+                tenure_type: fm.tenure_type || 'Owned',
+                soil_type: fm.soil_type || '',
+                topography: fm.topography || '',
+                irrigation_type: fm.irrigation_type || '',
+                latitude: fm.latitude ?? null,
+                longitude: fm.longitude ?? null,
+                qr_code: fm.qr_code || fm.fid || `QR-FARM-${fm.id}`,
+                parcels: Array.isArray(fm.parcels) ? fm.parcels : [],
+                sync_status: 'synced',
+                updated_at: fm.updated_at || new Date().toISOString(),
+              }))
+            );
+          }
+        }
+      } catch {
+        // Offline fallback: keep local SQLite profile
+      }
     }
   };
 

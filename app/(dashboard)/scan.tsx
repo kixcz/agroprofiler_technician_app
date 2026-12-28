@@ -37,6 +37,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColorScheme } from 'nativewind';
 import { resolveQrCodeOffline, ParsedAgroQr } from '@/lib/services/qrService';
+import { v1Admin } from '@/lib/api/v1';
 import { LocalFarmer, LocalFarm, LocalDistributionAllocation } from '@/lib/db/database';
 
 export default function ScanScreen() {
@@ -93,6 +94,50 @@ export default function ScanScreen() {
     const resolved = await resolveQrCodeOffline(data);
     setResolvedInfo(resolved);
     Vibration.vibrate(80);
+
+    // Also check live MySQL via /api/v1/admin/farmers/lfid/{lfid} when online
+    const lfidKey = resolved?.parsed?.identifier || data.trim();
+    if (lfidKey) {
+      try {
+        const res: any = await v1Admin.farmerByLfid(lfidKey);
+        const f = res?.farmer || res?.data?.farmer || res?.data || res;
+        if (f && f.id) {
+          const liveFarmer: LocalFarmer = {
+            id: String(f.id),
+            server_id: Number(f.id),
+            lfid: f.lfid || lfidKey,
+            rsbsa_number: f.rsbsa_number || '',
+            first_name: f.first_name || '',
+            middle_name: f.middle_name || '',
+            last_name: f.last_name || '',
+            suffix: f.suffix || '',
+            sex: f.sex || '',
+            birthdate: f.birthdate || '',
+            civil_status: f.civil_status || '',
+            mobile_number: f.mobile_number || f.contact_number || '',
+            email: f.email || '',
+            barangay: f.barangay || 'Poblacion',
+            purok: f.purok || '',
+            address: f.address || `${f.purok || ''} ${f.barangay || ''}`.trim(),
+            farm_size: String(f.farm_size || '0'),
+            irrigation_type: f.irrigation_type || '',
+            land_tenure: f.land_tenure || '',
+            primary_commodity: f.primary_commodity || 'Rice',
+            is_4ps: Boolean(f.is_4ps),
+            is_ip: Boolean(f.is_ip),
+            is_pwd: Boolean(f.is_pwd),
+            registration_status: f.registration_status || 'verified',
+            qr_code: f.lfid || lfidKey,
+            qr_signature: f.qr_signature || '',
+            sync_status: 'synced',
+            updated_at: f.updated_at || new Date().toISOString(),
+          };
+          setResolvedInfo((prev) => (prev ? { ...prev, farmer: liveFarmer } : prev));
+        }
+      } catch {
+        // Offline or not found on server: keep local SQLite resolution
+      }
+    }
   };
 
   const handleBarCodeScanned = ({ data }: { type: string; data: string }) => {

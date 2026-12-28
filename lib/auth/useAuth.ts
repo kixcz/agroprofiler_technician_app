@@ -9,6 +9,7 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 import { apiClient } from '@/lib/api/client';
+import { v1Auth } from '@/lib/api/v1';
 import { LoginRequest, LoginResponse, User } from '@/lib/api/types';
 import { logger } from '@/lib/logger';
 
@@ -116,6 +117,38 @@ export function useAuth() {
               isLoading: false,
               error: null,
             });
+
+            // Refresh live user profile from /api/v1/me when online
+            v1Auth
+              .me()
+              .then(async (res: any) => {
+                const rawUser = res?.user || res?.data?.user || res?.data || res;
+                if (rawUser && rawUser.id) {
+                  const fullName =
+                    rawUser.full_name ||
+                    rawUser.name ||
+                    [rawUser.first_name, rawUser.last_name].filter(Boolean).join(' ').trim() ||
+                    rawUser.email;
+                  const refreshedUser: AuthenticatedTechnician = {
+                    id: String(rawUser.id),
+                    email: rawUser.email || '',
+                    name: fullName,
+                    role: rawUser.role || 'Agricultural Extension Technician',
+                    assigned_barangays: rawUser.assigned_barangays || [],
+                    permissions:
+                      Array.isArray(rawUser.permissions) && rawUser.permissions.length > 0
+                        ? rawUser.permissions
+                        : DEFAULT_OFFLINE_TECHNICIAN.permissions,
+                    createdAt: rawUser.created_at || new Date().toISOString(),
+                    updatedAt: rawUser.updated_at || new Date().toISOString(),
+                  };
+                  await saveUserProfileSecurely(refreshedUser);
+                  updateGlobalAuthState({ user: refreshedUser });
+                }
+              })
+              .catch(() => {
+                // Offline: keep cachedUser
+              });
           } else {
             updateGlobalAuthState({
               user: cachedUser,
@@ -146,7 +179,7 @@ export function useAuth() {
     updateGlobalAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
 
     try {
-      const response = await apiClient.post<LoginResponse>('/login', credentials);
+      const response = await v1Auth.login(credentials.email, credentials.password);
       const responseData: any = response.data || response;
       const tokens: any = response.success ? response.data : responseData;
 
@@ -248,6 +281,7 @@ export function useAuth() {
       });
 
       await apiClient.clearTokens();
+      await saveUserProfileSecurely(null);
 
       updateGlobalAuthState({
         user: null,

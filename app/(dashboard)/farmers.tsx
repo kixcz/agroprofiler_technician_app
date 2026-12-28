@@ -1,4 +1,5 @@
 import { useSidebar } from '@/lib/SidebarContext';
+import { v1Admin } from '@/lib/api/v1';
 import {
   getAllFarmers,
   LocalFarmer,
@@ -118,6 +119,10 @@ export default function FarmersScreen() {
   const textMuted = isDark ? '#6EE7B7' : '#6B7280';
 
   const [farmersList, setFarmersList] = useState<FarmerRow[]>([]);
+  const [totalServerFarmers, setTotalServerFarmers] = useState<number | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [lastPage, setLastPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [query, setQuery] = useState('');
   const [statusTab, setStatusTab] = useState<'all' | RegStatus>('all');
   const [selBarangay, setSelBarangay] = useState('All');
@@ -125,15 +130,94 @@ export default function FarmersScreen() {
   const [showFilters, setShowFilters] = useState(false);
   const [active, setActive] = useState<FarmerRow | null>(null);
 
-  const loadFarmers = React.useCallback(async () => {
-    const rows = await getAllFarmers();
-    setFarmersList(rows.map(mapLocalFarmerToRow));
+  const mapApiFarmerToRow = (f: any, idx: number): FarmerRow => {
+    const rawStatus = String(f.registration_status || 'verified').toLowerCase();
+    const status: RegStatus =
+      rawStatus === 'approved' || rawStatus === 'verified'
+        ? 'verified'
+        : rawStatus === 'pending' || rawStatus === 'pending_review'
+        ? 'submitted'
+        : 'not_registered';
+    return {
+      id: String(f.id),
+      numericIdx: idx + 1,
+      name:
+        `${f.first_name || ''} ${f.middle_name ? f.middle_name[0] + '. ' : ''}${f.last_name || ''}`.trim() ||
+        `Farmer #${f.id}`,
+      lfid: f.lfid || `LFID-${f.id}`,
+      rsbsa: f.rsbsa_number || 'N/A',
+      barangay: f.barangay
+        ? f.barangay.startsWith('Brgy')
+          ? f.barangay
+          : `Brgy. ${f.barangay}`
+        : 'Brgy. Poblacion',
+      livelihood: f.primary_commodity ? `${f.primary_commodity} Farming` : 'Farming',
+      status,
+      flags: {
+        fourPs: Boolean(f.is_4ps),
+        ip: Boolean(f.is_ip),
+        pwd: Boolean(f.is_pwd),
+      },
+      synced: true,
+      syncStatus: 'synced',
+    };
+  };
+
+  const loadFarmers = React.useCallback(async (searchText = '', page = 1, append = false) => {
+    if (!append && page === 1 && !searchText) {
+      const rows = await getAllFarmers();
+      setFarmersList(rows.map(mapLocalFarmerToRow));
+    }
+
+    // Fetch live MySQL farmers from /api/v1/admin/farmers (paginated across all DB records)
+    try {
+      const res: any = await v1Admin.farmers({
+        search: searchText || undefined,
+        per_page: 50,
+        page,
+      });
+      const payload = res?.data && !Array.isArray(res.data) ? res.data : res;
+      const liveList = Array.isArray(payload?.data)
+        ? payload.data
+        : Array.isArray(payload)
+        ? payload
+        : null;
+      if (liveList) {
+        const mapped = liveList.map((f: any, i: number) =>
+          mapApiFarmerToRow(f, (page - 1) * 50 + i)
+        );
+        setFarmersList((prev) => (append ? [...prev, ...mapped] : mapped));
+        setCurrentPage(Number(payload?.current_page || page));
+        setLastPage(Number(payload?.last_page || 1));
+        setTotalServerFarmers(
+          typeof payload?.total === 'number' ? payload.total : mapped.length
+        );
+      }
+    } catch {
+      // Offline fallback: keep SQLite farmers
+    }
   }, []);
 
   useEffect(() => {
-    loadFarmers();
-    return subscribeDatabaseChanges(loadFarmers);
-  }, [loadFarmers]);
+    const timer = setTimeout(() => {
+      loadFarmers(query.trim(), 1, false);
+    }, query ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [query, loadFarmers]);
+
+  useEffect(() => {
+    return subscribeDatabaseChanges(() => loadFarmers(query.trim(), 1, false));
+  }, [loadFarmers, query]);
+
+  const handleLoadMore = async () => {
+    if (loadingMore || currentPage >= lastPage) return;
+    setLoadingMore(true);
+    try {
+      await loadFarmers(query.trim(), currentPage + 1, true);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const BARANGAYS = ['All', ...Array.from(new Set(farmersList.map((f) => f.barangay)))];
   const LIVELIHOODS = ['All', ...Array.from(new Set(farmersList.map((f) => f.livelihood)))];
@@ -428,6 +512,28 @@ export default function FarmersScreen() {
                 </TouchableOpacity>
               );
             })
+          )}
+
+          {currentPage < lastPage && (
+            <TouchableOpacity
+              onPress={handleLoadMore}
+              disabled={loadingMore}
+              style={{
+                marginTop: 8,
+                marginBottom: 16,
+                backgroundColor: '#16A34A',
+                borderRadius: 14,
+                paddingVertical: 12,
+                alignItems: 'center',
+                opacity: loadingMore ? 0.6 : 1,
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>
+                {loadingMore
+                  ? 'Loading more farmers...'
+                  : `Load More Farmers (${farmersList.length} of ${totalServerFarmers ?? '?'})`}
+              </Text>
+            </TouchableOpacity>
           )}
         </ScrollView>
 

@@ -5,6 +5,17 @@
  */
 
 import { apiClient } from './client';
+import { apiConfig } from './config';
+
+/**
+ * Ensures /v1 prefix is always present even if EXPO_PUBLIC_API_BASE_URL
+ * was cached as .../api without /v1.
+ */
+function v1(path: string): string {
+  const base = apiConfig.baseUrl.replace(/\/+$/, '');
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  return base.endsWith('/v1') ? cleanPath : `/v1${cleanPath}`;
+}
 
 export interface UploadFilePart {
   uri: string;
@@ -15,28 +26,28 @@ export interface UploadFilePart {
 /* ── 1. Auth & Lookups ── */
 export const v1Auth = {
   login: (email: string, password: string, deviceName = 'agroprofiler-mobile') =>
-    apiClient.post('/login', { email, password, device_name: deviceName }),
-  me: () => apiClient.get('/me'),
-  logout: () => apiClient.post('/logout'),
-  lookups: () => apiClient.get('/lookups'),
+    apiClient.post(v1('/login'), { email, password, device_name: deviceName }),
+  me: () => apiClient.get(v1('/me')),
+  logout: () => apiClient.post(v1('/logout')),
+  lookups: () => apiClient.get(v1('/lookups')),
 };
 
 /* ── 2. Farmer Portal ── */
 export const v1Farmer = {
-  profile: () => apiClient.get('/farmer/profile'),
+  profile: () => apiClient.get(v1('/farmer/profile')),
 };
 
 /* ── 3. Admin Modules ── */
 export const v1Admin = {
-  dashboard: () => apiClient.get('/admin/dashboard'),
-  farmers: (params?: { search?: string; per_page?: number; updated_since?: string }) =>
-    apiClient.get('/admin/farmers', { params }),
+  dashboard: () => apiClient.get(v1('/admin/dashboard')),
+  farmers: (params?: { search?: string; per_page?: number; page?: number; updated_since?: string }) =>
+    apiClient.get(v1('/admin/farmers'), { params }),
   farmerByLfid: (lfid: string) =>
-    apiClient.get(`/admin/farmers/lfid/${encodeURIComponent(lfid)}`),
+    apiClient.get(v1(`/admin/farmers/lfid/${encodeURIComponent(lfid)}`)),
   farmerById: (farmerId: string | number) =>
-    apiClient.get(`/admin/farmers/${farmerId}`),
+    apiClient.get(v1(`/admin/farmers/${farmerId}`)),
   farms: (params?: { search?: string; per_page?: number }) =>
-    apiClient.get('/admin/farms', { params }),
+    apiClient.get(v1('/admin/farms'), { params }),
 
   createFarmParcel: (
     farmId: string | number,
@@ -56,13 +67,13 @@ export const v1Admin = {
     files?.photos?.forEach((photo) => {
       fd.append('photos[]', photo as any);
     });
-    return apiClient.post(`/admin/farms/${farmId}/parcels`, fd, {
+    return apiClient.post(v1(`/admin/farms/${farmId}/parcels`), fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
   },
 
   damageRecords: (params?: { search?: string; per_page?: number }) =>
-    apiClient.get('/admin/damage-records', { params }),
+    apiClient.get(v1('/admin/damage-records'), { params }),
 
   createDamageItem: (
     fields: Record<string, string | number | boolean | null | undefined>,
@@ -75,27 +86,27 @@ export const v1Admin = {
     photos?.forEach((photo) => {
       fd.append('photos[]', photo as any);
     });
-    return apiClient.post('/admin/damage-items', fd, {
+    return apiClient.post(v1('/admin/damage-items'), fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
   },
 
   monitoringFolders: (params?: { search?: string; per_page?: number }) =>
-    apiClient.get('/admin/monitoring-folders', { params }),
+    apiClient.get(v1('/admin/monitoring-folders'), { params }),
   distributionRecords: (params?: { search?: string; per_page?: number }) =>
-    apiClient.get('/admin/distribution-records', { params }),
+    apiClient.get(v1('/admin/distribution-records'), { params }),
 
-  trash: () => apiClient.get('/admin/trash'),
+  trash: () => apiClient.get(v1('/admin/trash')),
   restoreTrashItem: (trashItemId: string | number) =>
-    apiClient.post(`/admin/trash/${trashItemId}/restore`),
+    apiClient.post(v1(`/admin/trash/${trashItemId}/restore`)),
   deleteTrashItem: (trashItemId: string | number) =>
-    apiClient.delete(`/admin/trash/${trashItemId}`),
+    apiClient.delete(v1(`/admin/trash/${trashItemId}`)),
 };
 
 /* ── 4. Super Admin Modules ── */
 export const v1SuperAdmin = {
   users: (params?: { search?: string; per_page?: number }) =>
-    apiClient.get('/super-admin/users', { params }),
+    apiClient.get(v1('/super-admin/users'), { params }),
 
   createUser: (
     fields: Record<string, string | number | boolean | null | undefined>,
@@ -108,14 +119,14 @@ export const v1SuperAdmin = {
     if (avatar) {
       fd.append('avatar', avatar as any);
     }
-    return apiClient.post('/super-admin/users', fd, {
+    return apiClient.post(v1('/super-admin/users'), fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
   },
 
   updateUserStatus: (userId: string | number, status: string) =>
-    apiClient.post(`/super-admin/users/${userId}/status`, { status }),
+    apiClient.post(v1(`/super-admin/users/${userId}/status`), { status }),
 
   auditLogs: (params?: { search?: string; per_page?: number }) =>
-    apiClient.get('/super-admin/audit-logs', { params }),
+    apiClient.get(v1('/super-admin/audit-logs'), { params }),
 };
