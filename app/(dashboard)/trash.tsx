@@ -1,4 +1,5 @@
 import { useSidebar } from '@/lib/SidebarContext';
+import { v1Admin } from '@/lib/api/v1';
 import { Stack } from 'expo-router';
 import {
   AlertTriangle,
@@ -62,7 +63,35 @@ export default function RecycleBinScreen() {
   const { openSidebar } = useSidebar();
   const [items, setItems] = useState<TrashItem[]>(INITIAL_TRASH);
 
-  const handleRestore = (item: TrashItem) => {
+  React.useEffect(() => {
+    v1Admin
+      .trash()
+      .then((res: any) => {
+        const list = res?.data?.data || res?.data;
+        if (Array.isArray(list) && list.length > 0) {
+          setItems(
+            list.map((t: any) => ({
+              id: String(t.id),
+              type: (t.type || 'Document') as TrashItem['type'],
+              title: t.title || t.name || `Item #${t.id}`,
+              subtitle: t.subtitle || t.barangay || 'Soft-deleted record',
+              deletedAt: t.deleted_at || 'Recently',
+              daysLeft: Number(t.days_left ?? 30),
+            }))
+          );
+        }
+      })
+      .catch(() => {
+        // Offline fallback: keep local items
+      });
+  }, []);
+
+  const handleRestore = async (item: TrashItem) => {
+    try {
+      await v1Admin.restoreTrashItem(item.id);
+    } catch {
+      // Offline optimistic update
+    }
     setItems((prev) => prev.filter((x) => x.id !== item.id));
     Alert.alert('Restored', `"${item.title}" has been restored to its original module.`);
   };
@@ -76,7 +105,14 @@ export default function RecycleBinScreen() {
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: () => setItems((prev) => prev.filter((x) => x.id !== item.id)),
+          onPress: async () => {
+            try {
+              await v1Admin.deleteTrashItem(item.id);
+            } catch {
+              // Offline optimistic update
+            }
+            setItems((prev) => prev.filter((x) => x.id !== item.id));
+          },
         },
       ]
     );

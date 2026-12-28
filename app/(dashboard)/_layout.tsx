@@ -33,6 +33,14 @@ export default function DashboardLayout() {
           <Tabs.Screen name="calendar" options={{ tabBarButton: () => null }} />
           <Tabs.Screen name="points" options={{ tabBarButton: () => null }} />
 
+          {/* ── SUPER ADMIN MODULES (hidden from tab bar) ── */}
+          <Tabs.Screen name="sa-crop-library" options={{ tabBarButton: () => null }} />
+          <Tabs.Screen name="sa-programs-config" options={{ tabBarButton: () => null }} />
+          <Tabs.Screen name="sa-field-config" options={{ tabBarButton: () => null }} />
+          <Tabs.Screen name="sa-infrastructure" options={{ tabBarButton: () => null }} />
+          <Tabs.Screen name="sa-privileges" options={{ tabBarButton: () => null }} />
+          <Tabs.Screen name="sa-auditing" options={{ tabBarButton: () => null }} />
+
           {/* ── PUSH-ONLY SCREENS ── */}
           <Tabs.Screen name="farmer-profile" options={{ tabBarButton: () => null }} />
           <Tabs.Screen name="add-farm" options={{ tabBarButton: () => null }} />
