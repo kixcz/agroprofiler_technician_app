@@ -1,4 +1,5 @@
 import { useSidebar } from '@/lib/SidebarContext';
+import { v1Admin } from '@/lib/api/v1';
 import { useAuth } from '@/lib/auth/useAuth';
 import {
   getAllFarmers,
@@ -82,6 +83,24 @@ export default function HomeDashboard() {
       ]);
       setSummary(m);
       setRecentFarmers(farmers.slice(0, 5));
+
+      // Overlay live MySQL KPIs from /api/v1/admin/dashboard when online
+      try {
+        const res: any = await v1Admin.dashboard();
+        const kpis = res?.data?.kpis;
+        if (kpis) {
+          setSummary((prev) => ({
+            ...prev,
+            totalFarmers: Number(kpis.farmers ?? prev.totalFarmers),
+            totalFarms: Number(kpis.farms ?? prev.totalFarms),
+            monitoringCount: Number(kpis.monitoring_items ?? kpis.monitoring_folders ?? prev.monitoringCount),
+            damageEntriesCount: Number(kpis.crop_damage_items ?? kpis.crop_damage_records ?? prev.damageEntriesCount),
+            pendingDistributionsCount: Number(kpis.distribution_records ?? prev.pendingDistributionsCount),
+          }));
+        }
+      } catch {
+        // Offline or non-admin role: keep local SQLite metrics
+      }
     } catch (err) {
       console.warn('Error loading dashboard data:', err);
     }

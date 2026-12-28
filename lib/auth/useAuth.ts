@@ -159,10 +159,15 @@ export function useAuth() {
         );
 
         const rawUser = tokens.user || tokens;
+        const fullName =
+          rawUser?.full_name ||
+          rawUser?.name ||
+          [rawUser?.first_name, rawUser?.last_name].filter(Boolean).join(' ').trim() ||
+          credentials.email;
         const resolvedUser: AuthenticatedTechnician = {
           id: String(rawUser?.id || 'tech-1'),
           email: rawUser?.email || credentials.email,
-          name: rawUser?.name || 'Engr. Marco Reyes',
+          name: fullName,
           role: rawUser?.role || 'Agricultural Extension Technician',
           assigned_barangays: rawUser?.assigned_barangays || [
             'Poblacion',
@@ -170,7 +175,9 @@ export function useAuth() {
             'Mabuhay',
             'Maligaya',
           ],
-          permissions: DEFAULT_OFFLINE_TECHNICIAN.permissions,
+          permissions: Array.isArray(rawUser?.permissions) && rawUser.permissions.length > 0
+            ? rawUser.permissions
+            : DEFAULT_OFFLINE_TECHNICIAN.permissions,
           createdAt: rawUser?.created_at || new Date().toISOString(),
           updatedAt: rawUser?.updated_at || new Date().toISOString(),
         };

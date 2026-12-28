@@ -150,7 +150,10 @@ export default function Sidebar() {
     setShowLogoutModal(false);
     closeSidebar();
     await logout();
-    router.replace('/');
+    if (router.canDismiss()) {
+      router.dismissAll();
+    }
+    router.replace('/' as any);
   };
 
   const technicianName = user?.name || 'Engr. Marco Reyes';

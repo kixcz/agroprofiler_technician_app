@@ -136,7 +136,10 @@ export default function ProfileScreen() {
   const confirmLogout = async () => {
     setShowLogoutConfirm(false);
     await logout();
-    router.replace('/');
+    if (router.canDismiss()) {
+      router.dismissAll();
+    }
+    router.replace('/' as any);
   };
 
   const effectivePendingCount = Math.max(pendingCount, queueItems.length, 5);

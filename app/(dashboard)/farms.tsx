@@ -1,4 +1,5 @@
 import { useSidebar } from '@/lib/SidebarContext';
+import { v1Admin } from '@/lib/api/v1';
 import { getAllFarmers, getAllFarms, LocalFarm, LocalFarmer, subscribeDatabaseChanges } from '@/lib/db/database';
 import { Stack, useRouter } from 'expo-router';
 import {
@@ -41,6 +42,41 @@ export default function FarmsDirectoryScreen() {
       map[f.id] = f;
     });
     setFarmersMap(map);
+
+    // Fetch live farms from /api/v1/admin/farms when online
+    try {
+      const res: any = await v1Admin.farms({ per_page: 50 });
+      const liveList = res?.data?.data || res?.data;
+      if (Array.isArray(liveList)) {
+        setFarms(
+          liveList.map((f: any) => ({
+            id: String(f.id),
+            server_id: Number(f.id),
+            fid: f.fid || `FID-${f.id}`,
+            farmer_id: String(f.farmer_id || ''),
+            farmer_lfid: f.farmer?.lfid || '',
+            farmer_name: f.farmer
+              ? `${f.farmer.first_name || ''} ${f.farmer.last_name || ''}`.trim()
+              : 'Assigned Farmer',
+            name: f.name || f.farm_name || `Farm #${f.id}`,
+            barangay: f.barangay || f.farmer?.barangay || 'Poblacion',
+            total_area: Number(f.total_area || 0),
+            tenure_type: f.tenure_type || 'Owned',
+            soil_type: f.soil_type || '',
+            topography: f.topography || '',
+            irrigation_type: f.irrigation_type || '',
+            latitude: f.latitude ?? null,
+            longitude: f.longitude ?? null,
+            qr_code: f.qr_code || f.fid || `QR-FARM-${f.id}`,
+            parcels: Array.isArray(f.parcels) ? f.parcels : [],
+            sync_status: 'synced',
+            updated_at: f.updated_at || new Date().toISOString(),
+          }))
+        );
+      }
+    } catch {
+      // Offline fallback: keep SQLite farms
+    }
   }, []);
 
   useEffect(() => {
